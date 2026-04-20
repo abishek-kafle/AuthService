@@ -1,9 +1,6 @@
 package com.abi.AuthService.service;
 
-import com.abi.AuthService.dto.LoginRequest;
-import com.abi.AuthService.dto.ProfileRequest;
-import com.abi.AuthService.dto.ProfileResponse;
-import com.abi.AuthService.dto.RegisterRequest;
+import com.abi.AuthService.dto.*;
 import com.abi.AuthService.entity.User;
 import com.abi.AuthService.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -21,11 +18,12 @@ public class AuthService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final RestTemplate restTemplate;
+    private final JwtService jwtService;
 
     @Value("${profile.service.url}")
     private String profileServiceUrl;
 
-    public ProfileResponse register(RegisterRequest request) {
+    public RegisterResponse register(RegisterRequest request) {
         if (userRepository.existsByEmail(request.getEmail())) {
             throw new RuntimeException("Email already exists: " + request.getEmail());
         }
@@ -45,12 +43,17 @@ public class AuthService {
                 String.valueOf(savedUser.getId()),
                 savedUser.getFirstName() + " " + savedUser.getLastName(),
                 savedUser.getAddress()
+//                savedUser.getEmail()
         );
 
-        return callProfileService(profileRequest);
+//        String token = jwtService.generateToken(user.getEmail());
+
+        ProfileResponse profileResponse = callProfileService(profileRequest);
+        return new RegisterResponse(profileResponse.getName(), savedUser.getEmail(), profileResponse.getAddress());
+//        return callProfileService(profileRequest);
     }
 
-    public ProfileResponse login(LoginRequest request) {
+    public LoginResponse login(LoginRequest request) {
         User user = userRepository.findByEmail(request.getEmail())
                 .orElseThrow(() -> new RuntimeException("No user found with email: " + request.getEmail()));
 
@@ -58,7 +61,10 @@ public class AuthService {
             throw new RuntimeException("Invalid password");
         }
 
-        return getProfile(String.valueOf(user.getId()));
+        String token = jwtService.generateToken(user.getEmail());
+        ProfileResponse profile = getProfile(String.valueOf(user.getId()));
+
+        return new LoginResponse(token, profile.getUserId(), user.getEmail(), profile.getName(), profile.getAddress());
     }
 
     private ProfileResponse callProfileService(ProfileRequest request) {
